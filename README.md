@@ -40,7 +40,7 @@ A comprehensive Library Management System built with Node.js, Express.js, Postgr
 1. **Clone the repository**
 
    ```bash
-   git clone <repository-url>
+   git clone https://github.com/YoussefSha3rawy/bosta-library
    cd bosta-library
    ```
 
