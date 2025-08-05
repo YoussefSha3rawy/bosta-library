@@ -13,6 +13,7 @@ import bookRoutes from './routes/books.js';
 import userRoutes from './routes/users.js';
 import borrowingRoutes from './routes/borrowing.js';
 import authRoutes from './routes/auth.js';
+import reportsRoutes from './routes/reports.js';
 
 dotenv.config();
 
@@ -41,6 +42,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/books", bookRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/borrowing", borrowingRoutes);
+app.use("/api/reports", reportsRoutes);
 
 // Error handling middleware
 app.use(notFound);

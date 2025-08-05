@@ -47,7 +47,7 @@ export default (sequelize) => {
     },
     shelfLocation: {
       type: DataTypes.STRING,
-      allowNull: false,
+      allowNull: true,
       validate: {
         len: [1, 50],
       },
