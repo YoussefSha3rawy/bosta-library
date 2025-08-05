@@ -1,91 +1,21 @@
-const express = require('express');
-const jwt = require('jsonwebtoken');
-const { models } = require('../config/database');
-const { authLimiter } = require('../middleware/rateLimit');
-const { validateLogin, validateUser, handleValidationErrors } = require('../middleware/validation');
-const { authenticate, authorize } = require('../middleware/auth');
+import express from 'express';
+import jwt from 'jsonwebtoken';
+import { body } from 'express-validator';
+import { models } from '../config/database.js';
+import { validateLogin, validateUser, handleValidationErrors } from '../middleware/validation.js';
+import { authenticate, authorize } from '../middleware/auth.js';
+import { authLimiter } from '../middleware/rateLimit.js';
 
 const router = express.Router();
 
-/**
- * @swagger
- * components:
- *   schemas:
- *     User:
- *       type: object
- *       required:
- *         - username
- *         - email
- *         - password
- *       properties:
- *         id:
- *           type: string
- *           format: uuid
- *         username:
- *           type: string
- *           minLength: 3
- *           maxLength: 50
- *         email:
- *           type: string
- *           format: email
- *         role:
- *           type: string
- *           enum: [admin, librarian]
- *         isActive:
- *           type: boolean
- *     LoginRequest:
- *       type: object
- *       required:
- *         - username
- *         - password
- *       properties:
- *         username:
- *           type: string
- *         password:
- *           type: string
- */
-
-/**
- * @swagger
- * /auth/login:
- *   post:
- *     summary: Login user
- *     tags: [Authentication]
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             $ref: '#/components/schemas/LoginRequest'
- *     responses:
- *       200:
- *         description: Login successful
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 success:
- *                   type: boolean
- *                 message:
- *                   type: string
- *                 data:
- *                   type: object
- *                   properties:
- *                     user:
- *                       $ref: '#/components/schemas/User'
- *                     token:
- *                       type: string
- *       401:
- *         description: Invalid credentials
- */
+// Login endpoint
 router.post('/login', authLimiter, validateLogin, handleValidationErrors, async (req, res, next) => {
   try {
-    const { username, password } = req.body;
+    const { email, password } = req.body;
 
-    // Find user by username
-    const user = await models.User.findOne({
-      where: { username, isActive: true },
+    // Find user by email and include password for validation
+    const user = await models.User.scope('withPassword').findOne({
+      where: { email },
     });
 
     if (!user || !(await user.validatePassword(password))) {
@@ -95,18 +25,21 @@ router.post('/login', authLimiter, validateLogin, handleValidationErrors, async 
       });
     }
 
-    // Generate JWT token
+    // Generate JWT token with isAdmin instead of role
     const token = jwt.sign(
-      { userId: user.id, role: user.role },
+      { userId: user.id, isAdmin: user.isAdmin },
       process.env.JWT_SECRET,
       { expiresIn: process.env.JWT_EXPIRES_IN || '24h' }
     );
+
+    // Get user without password for response
+    const userWithoutPassword = await models.User.findByPk(user.id);
 
     res.json({
       success: true,
       message: 'Login successful',
       data: {
-        user,
+        user: userWithoutPassword,
         token,
       },
     });
@@ -115,40 +48,21 @@ router.post('/login', authLimiter, validateLogin, handleValidationErrors, async 
   }
 });
 
-/**
- * @swagger
- * /auth/register:
- *   post:
- *     summary: Register new user (Admin only)
- *     tags: [Authentication]
- *     security:
- *       - bearerAuth: []
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             $ref: '#/components/schemas/User'
- *     responses:
- *       201:
- *         description: User registered successfully
- *       403:
- *         description: Access denied - Admin only
- */
+// Register endpoint - public access
 router.post('/register', 
-  authenticate, 
-  authorize(['admin']), 
+  authLimiter,
   validateUser, 
   handleValidationErrors, 
   async (req, res, next) => {
     try {
-      const { username, email, password, role } = req.body;
+      const { name, email, password, isAdmin } = req.body;
 
       const user = await models.User.create({
-        username,
+        name,
         email,
         password,
-        role: role || 'librarian',
+        isAdmin: isAdmin || false,
+        registeredDate: new Date(),
       });
 
       res.status(201).json({
@@ -162,53 +76,52 @@ router.post('/register',
   }
 );
 
-/**
- * @swagger
- * /auth/profile:
- *   get:
- *     summary: Get current user profile
- *     tags: [Authentication]
- *     security:
- *       - bearerAuth: []
- *     responses:
- *       200:
- *         description: User profile retrieved successfully
- */
-router.get('/profile', authenticate, async (req, res) => {
-  res.json({
-    success: true,
-    message: 'Profile retrieved successfully',
-    data: { user: req.user },
-  });
+// Get user profile
+router.get('/profile', authenticate, async (req, res, next) => {
+  try {
+    // req.user already has password excluded from defaultScope
+    res.json({
+      success: true,
+      data: { user: req.user },
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 
-/**
- * @swagger
- * /auth/change-password:
- *   post:
- *     summary: Change user password
- *     tags: [Authentication]
- *     security:
- *       - bearerAuth: []
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required:
- *               - currentPassword
- *               - newPassword
- *             properties:
- *               currentPassword:
- *                 type: string
- *               newPassword:
- *                 type: string
- *                 minLength: 6
- *     responses:
- *       200:
- *         description: Password changed successfully
- */
+// Change password
+router.put('/change-password', 
+  authenticate, 
+  body('currentPassword').notEmpty().withMessage('Current password is required'),
+  body('newPassword').isLength({ min: 6 }).withMessage('New password must be at least 6 characters'),
+  handleValidationErrors,
+  async (req, res, next) => {
+    try {
+      const { currentPassword, newPassword } = req.body;
+      
+      // Get user with password for validation
+      const user = await models.User.scope('withPassword').findByPk(req.user.id);
+      
+      const isValidPassword = await user.validatePassword(currentPassword);
+      if (!isValidPassword) {
+        return res.status(400).json({
+          success: false,
+          message: 'Current password is incorrect',
+        });
+      }
+      
+      user.password = newPassword;
+      await user.save();
+      
+      res.json({
+        success: true,
+        message: 'Password changed successfully',
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 router.post('/change-password', authenticate, async (req, res, next) => {
   try {
     const { currentPassword, newPassword } = req.body;
@@ -247,4 +160,4 @@ router.post('/change-password', authenticate, async (req, res, next) => {
   }
 });
 
-module.exports = router;
+export default router;

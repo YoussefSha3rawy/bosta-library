@@ -1,5 +1,7 @@
-module.exports = {
+export default {
   testEnvironment: 'node',
+  testTimeout: 30000,
+  transform: {},
   collectCoverageFrom: [
     'src/**/*.js',
     '!src/app.js',

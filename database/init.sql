@@ -18,7 +18,7 @@ CREATE EXTENSION IF NOT EXISTS "pg_trgm";
 -- Borrowers table indexes:
 -- CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_borrowers_email ON borrowers(email);
 -- CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_borrowers_name ON borrowers USING gin(name gin_trgm_ops);
--- CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_borrowers_active ON borrowers(is_active);
+-- CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_borrowers_is_admin ON borrowers(is_admin);
 
 -- Borrowing records table indexes:
 -- CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_borrowing_records_borrower_id ON borrowing_records(borrower_id);
@@ -27,15 +27,15 @@ CREATE EXTENSION IF NOT EXISTS "pg_trgm";
 -- CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_borrowing_records_due_date ON borrowing_records(due_date);
 -- CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_borrowing_records_borrow_date ON borrowing_records(borrow_date);
 
--- Create a default admin user (password: admin123)
--- Note: This will be created after tables are set up by Sequelize
--- INSERT INTO users (id, username, email, password, role, created_at, updated_at) 
+-- Create a default admin user after tables are set up by Sequelize
+-- Note: Run this manually after the application creates the tables
+-- INSERT INTO borrowers (id, name, email, registered_date, is_admin, created_at, updated_at) 
 -- VALUES (
 --   uuid_generate_v4(),
---   'admin',
+--   'Admin User',
 --   'admin@library.com',
---   '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', -- bcrypt hash of 'admin123'
---   'admin',
+--   NOW(),
+--   TRUE,
 --   NOW(),
 --   NOW()
 -- ) ON CONFLICT (email) DO NOTHING;

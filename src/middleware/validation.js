@@ -1,4 +1,4 @@
-const { body, param, query, validationResult } = require('express-validator');
+import { body, param, query, validationResult } from 'express-validator';
 
 // Validation error handler
 const handleValidationErrors = (req, res, next) => {
@@ -21,12 +21,12 @@ const handleValidationErrors = (req, res, next) => {
 
 // User validation rules
 const validateUser = [
-  body('username')
+  body('name')
     .trim()
-    .isLength({ min: 3, max: 50 })
-    .withMessage('Username must be between 3 and 50 characters')
-    .isAlphanumeric()
-    .withMessage('Username must contain only letters and numbers'),
+    .isLength({ min: 2, max: 100 })
+    .withMessage('Name must be between 2 and 100 characters')
+    .matches(/^[a-zA-Z\s]+$/)
+    .withMessage('Name must contain only letters and spaces'),
   
   body('email')
     .isEmail()
@@ -37,10 +37,10 @@ const validateUser = [
     .isLength({ min: 6 })
     .withMessage('Password must be at least 6 characters long'),
   
-  body('role')
+  body('isAdmin')
     .optional()
-    .isIn(['admin', 'librarian'])
-    .withMessage('Role must be either admin or librarian'),
+    .isBoolean()
+    .withMessage('isAdmin must be a boolean value'),
 ];
 
 // Book validation rules
@@ -93,42 +93,11 @@ const validateBook = [
     .withMessage('Publication year must be a valid year'),
 ];
 
-// Borrower validation rules
-const validateBorrower = [
-  body('name')
-    .trim()
-    .notEmpty()
-    .withMessage('Name is required')
-    .isLength({ max: 100 })
-    .withMessage('Name must not exceed 100 characters'),
-  
-  body('email')
-    .isEmail()
-    .normalizeEmail()
-    .withMessage('Please provide a valid email'),
-  
-  body('phone')
-    .optional()
-    .trim()
-    .isLength({ min: 10, max: 15 })
-    .withMessage('Phone number must be between 10 and 15 characters'),
-  
-  body('membershipType')
-    .optional()
-    .isIn(['regular', 'premium', 'student'])
-    .withMessage('Membership type must be regular, premium, or student'),
-  
-  body('maxBooksAllowed')
-    .optional()
-    .isInt({ min: 1, max: 20 })
-    .withMessage('Max books allowed must be between 1 and 20'),
-];
-
 // Borrowing validation rules
 const validateBorrowing = [
-  body('borrowerId')
+  body('userId')
     .isUUID()
-    .withMessage('Valid borrower ID is required'),
+    .withMessage('Valid user ID is required'),
   
   body('bookId')
     .isUUID()
@@ -179,21 +148,20 @@ const validateId = [
 
 // Login validation rules
 const validateLogin = [
-  body('username')
-    .trim()
-    .notEmpty()
-    .withMessage('Username is required'),
+  body('email')
+    .isEmail()
+    .normalizeEmail()
+    .withMessage('Please provide a valid email'),
   
   body('password')
     .notEmpty()
     .withMessage('Password is required'),
 ];
 
-module.exports = {
+export {
   handleValidationErrors,
   validateUser,
   validateBook,
-  validateBorrower,
   validateBorrowing,
   validateSearch,
   validateId,

@@ -1,142 +1,182 @@
-const { models } = require('../src/config/database');
+#!/usr/bin/env node
+
+/**
+ * Library Management System Database Seeder
+ * This script seeds the database with sample data using the simplified schema
+ */
+
+import dotenv from "dotenv";
+import { models, connectDB, sequelize } from '../src/config/database.js';
+
+dotenv.config();
+
+const { Book, User, BorrowingRecord } = models;
 
 const seedData = async () => {
   try {
-    console.log('🌱 Starting database seeding...');
+    console.log("🌱 Starting database seeding...");
+
+    // Sync database (create tables if they don't exist)
+    await sequelize.sync({ alter: true });
+    console.log("✅ Database synchronized");
 
     // Create admin user
-    const adminUser = await models.User.findOrCreate({
-      where: { email: 'admin@library.com' },
+    const [adminUser, adminCreated] = await models.User.findOrCreate({
+      where: { email: "admin@library.com" },
       defaults: {
-        username: 'admin',
-        email: 'admin@library.com',
-        password: 'admin123',
-        role: 'admin',
+        name: "Admin User",
+        email: "admin@library.com",
+        isAdmin: true,
+        registeredDate: new Date(),
       },
     });
 
-    // Create librarian user
-    const librarianUser = await models.User.findOrCreate({
-      where: { email: 'librarian@library.com' },
-      defaults: {
-        username: 'librarian',
-        email: 'librarian@library.com',
-        password: 'librarian123',
-        role: 'librarian',
-      },
-    });
+    if (adminCreated) {
+      console.log("✅ Admin user created:", adminUser.email);
+    } else {
+      console.log("ℹ️  Admin user already exists:", adminUser.email);
+    }
 
-    console.log('✅ Users created');
+    // Create regular users (borrowers)
+    const userData = [
+      {
+        name: "John Doe",
+        email: "john.doe@email.com",
+        isAdmin: false,
+        registeredDate: new Date(),
+      },
+      {
+        name: "Jane Smith",
+        email: "jane.smith@email.com",
+        isAdmin: false,
+        registeredDate: new Date(),
+      },
+      {
+        name: "Bob Wilson",
+        email: "bob.wilson@email.com",
+        isAdmin: false,
+        registeredDate: new Date(),
+      },
+    ];
+
+    for (const userInfo of userData) {
+      const [user, created] = await User.findOrCreate({
+        where: { email: userInfo.email },
+        defaults: userInfo,
+      });
+
+      if (created) {
+        console.log(`✅ User created: ${user.name}`);
+      } else {
+        console.log(`ℹ️  User already exists: ${user.name}`);
+      }
+    }
+
+    console.log("✅ Users created");
 
     // Create sample books
-    const books = await models.Book.bulkCreate([
+    const bookData = [
       {
-        title: 'The Great Gatsby',
-        author: 'F. Scott Fitzgerald',
-        isbn: '9780743273565',
+        title: "The Great Gatsby",
+        author: "F. Scott Fitzgerald",
+        isbn: "9780743273565",
         availableQuantity: 3,
         totalQuantity: 5,
-        shelfLocation: 'A1-001',
-        genre: 'Classic Literature',
+        shelfLocation: "A1-001",
+        genre: "Classic Literature",
         publicationYear: 1925,
-        description: 'A classic American novel set in the Jazz Age.',
+        description: "A classic American novel set in the Jazz Age.",
       },
       {
-        title: 'To Kill a Mockingbird',
-        author: 'Harper Lee',
-        isbn: '9780061120084',
+        title: "To Kill a Mockingbird",
+        author: "Harper Lee",
+        isbn: "9780061120084",
         availableQuantity: 2,
         totalQuantity: 3,
-        shelfLocation: 'A1-002',
-        genre: 'Classic Literature',
+        shelfLocation: "A1-002",
+        genre: "Classic Literature",
         publicationYear: 1960,
-        description: 'A gripping tale of racial injustice and childhood innocence.',
+        description:
+          "A gripping tale of racial injustice and childhood innocence.",
       },
       {
-        title: 'JavaScript: The Good Parts',
-        author: 'Douglas Crockford',
-        isbn: '9780596517748',
+        title: "JavaScript: The Good Parts",
+        author: "Douglas Crockford",
+        isbn: "9780596517748",
         availableQuantity: 4,
         totalQuantity: 4,
-        shelfLocation: 'B2-015',
-        genre: 'Programming',
+        shelfLocation: "B2-015",
+        genre: "Programming",
         publicationYear: 2008,
-        description: 'A comprehensive guide to JavaScript programming.',
+        description: "A comprehensive guide to JavaScript programming.",
       },
       {
-        title: 'Clean Code',
-        author: 'Robert C. Martin',
-        isbn: '9780132350884',
+        title: "Clean Code",
+        author: "Robert C. Martin",
+        isbn: "9780132350884",
         availableQuantity: 2,
         totalQuantity: 3,
-        shelfLocation: 'B2-020',
-        genre: 'Programming',
+        shelfLocation: "B2-020",
+        genre: "Programming",
         publicationYear: 2008,
-        description: 'A handbook of agile software craftsmanship.',
+        description: "A handbook of agile software craftsmanship.",
       },
       {
-        title: '1984',
-        author: 'George Orwell',
-        isbn: '9780451524935',
+        title: "1984",
+        author: "George Orwell",
+        isbn: "9780451524935",
         availableQuantity: 1,
         totalQuantity: 2,
-        shelfLocation: 'A2-005',
-        genre: 'Dystopian Fiction',
+        shelfLocation: "A2-005",
+        genre: "Dystopian Fiction",
         publicationYear: 1949,
-        description: 'A dystopian social science fiction novel.',
+        description: "A dystopian social science fiction novel.",
       },
-    ], { ignoreDuplicates: true });
+    ];
 
-    console.log('✅ Books created');
+    for (const book of bookData) {
+      const [createdBook, created] = await Book.findOrCreate({
+        where: { isbn: book.isbn },
+        defaults: book,
+      });
 
-    // Create sample borrowers
-    const borrowers = await models.Borrower.bulkCreate([
-      {
-        name: 'John Doe',
-        email: 'john.doe@email.com',
-        phone: '1234567890',
-        membershipType: 'regular',
-        maxBooksAllowed: 5,
-      },
-      {
-        name: 'Jane Smith',
-        email: 'jane.smith@email.com',
-        phone: '0987654321',
-        membershipType: 'premium',
-        maxBooksAllowed: 10,
-      },
-      {
-        name: 'Bob Wilson',
-        email: 'bob.wilson@email.com',
-        phone: '5555555555',
-        membershipType: 'student',
-        maxBooksAllowed: 3,
-      },
-    ], { ignoreDuplicates: true });
+      if (created) {
+        console.log(`✅ Book created: ${createdBook.title}`);
+      } else {
+        console.log(`ℹ️  Book already exists: ${createdBook.title}`);
+      }
+    }
 
-    console.log('✅ Borrowers created');
+    console.log("✅ Books created");
 
-    console.log('🎉 Database seeding completed successfully!');
-    console.log('📋 Sample data created:');
-    console.log('   - 2 users (admin, librarian)');
-    console.log('   - 5 books');
-    console.log('   - 3 borrowers');
-    console.log('');
-    console.log('🔑 Login credentials:');
-    console.log('   Admin: admin@library.com / admin123');
-    console.log('   Librarian: librarian@library.com / librarian123');
-
+    console.log("\n🎉 Database seeding completed successfully!");
+    console.log("📋 Sample data created:");
+    console.log("   - 1 admin user");
+    console.log("   - 3 regular users");
+    console.log("   - 5 books");
+    console.log("");
+    console.log("🔑 Test User Details:");
+    console.log(`   Admin: ${adminUser.email} (ID: ${adminUser.id})`);
+    console.log(
+      "   Regular users: john.doe@email.com, jane.smith@email.com, bob.wilson@email.com"
+    );
+    console.log("");
+    console.log("📚 API Usage Examples:");
+    console.log("   - Get all books: GET /api/books");
+    console.log("   - Search books: GET /api/books?title=gatsby");
+    console.log("   - Get all users: GET /api/users");
+    console.log(
+      `   - Create book (admin): POST /api/books with userId: ${adminUser.id}`
+    );
   } catch (error) {
-    console.error('❌ Error seeding database:', error);
+    console.error("❌ Error seeding database:", error);
   }
 };
 
-module.exports = seedData;
+export default seedData;
 
 // Run seeding if this file is executed directly
-if (require.main === module) {
-  const { sequelize } = require('../src/config/database');
-  
+if (import.meta.url === `file://${process.argv[1]}`) {
   seedData().finally(() => {
     sequelize.close();
   });

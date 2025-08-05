@@ -1,5 +1,5 @@
-const jwt = require('jsonwebtoken');
-const { models } = require('../config/database');
+import jwt from 'jsonwebtoken';
+import { models } from '../config/database.js';
 
 const authenticate = async (req, res, next) => {
   try {
@@ -17,10 +17,10 @@ const authenticate = async (req, res, next) => {
     try {
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
       
-      // Check if user still exists and is active
+      // Check if user still exists
       const user = await models.User.findByPk(decoded.userId);
       
-      if (!user || !user.isActive) {
+      if (!user) {
         return res.status(401).json({
           success: false,
           message: 'Access denied. Invalid token.',
@@ -44,7 +44,7 @@ const authenticate = async (req, res, next) => {
   }
 };
 
-const authorize = (roles) => {
+const authorize = (adminRequired = true) => {
   return (req, res, next) => {
     if (!req.user) {
       return res.status(401).json({
@@ -53,10 +53,10 @@ const authorize = (roles) => {
       });
     }
 
-    if (!roles.includes(req.user.role)) {
+    if (adminRequired && !req.user.isAdmin) {
       return res.status(403).json({
         success: false,
-        message: 'Access denied. Insufficient permissions.',
+        message: 'Access denied. Admin privileges required.',
       });
     }
 
@@ -64,7 +64,7 @@ const authorize = (roles) => {
   };
 };
 
-module.exports = {
+export {
   authenticate,
   authorize,
 };

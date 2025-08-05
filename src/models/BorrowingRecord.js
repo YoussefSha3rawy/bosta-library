@@ -1,6 +1,6 @@
-const { DataTypes } = require("sequelize");
+import { DataTypes } from "sequelize";
 
-module.exports = (sequelize) => {
+export default (sequelize) => {
   const BorrowingRecord = sequelize.define(
     "BorrowingRecord",
     {
@@ -9,11 +9,11 @@ module.exports = (sequelize) => {
         defaultValue: DataTypes.UUIDV4,
         primaryKey: true,
       },
-      borrower_id: {
+      user_id: {
         type: DataTypes.UUID,
         allowNull: false,
         references: {
-          model: "borrowers",
+          model: "users",
           key: "id",
         },
       },
@@ -47,7 +47,7 @@ module.exports = (sequelize) => {
       tableName: "borrowing_records",
       indexes: [
         {
-          fields: ["borrower_id"],
+          fields: ["user_id"],
         },
         {
           fields: ["book_id"],
@@ -87,9 +87,9 @@ module.exports = (sequelize) => {
   );
 
   BorrowingRecord.associate = (models) => {
-    BorrowingRecord.belongsTo(models.Borrower, {
-      foreignKey: "borrower_id",
-      as: "borrower",
+    BorrowingRecord.belongsTo(models.User, {
+      foreignKey: "user_id",
+      as: "user",
     });
 
     BorrowingRecord.belongsTo(models.Book, {

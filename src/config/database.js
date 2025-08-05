@@ -1,9 +1,20 @@
-const { Sequelize } = require('sequelize');
+import { Sequelize } from 'sequelize';
+import Book from '../models/Book.js';
+import User from '../models/User.js';
+import BorrowingRecord from '../models/BorrowingRecord.js';
+
+// Use test database when in test environment
+const getDatabaseName = () => {
+  if (process.env.NODE_ENV === 'test') {
+    return process.env.TEST_DB_NAME || 'library_test_db';
+  }
+  return process.env.DB_NAME || 'library_db';
+};
 
 const sequelize = new Sequelize({
   host: process.env.DB_HOST || 'localhost',
   port: process.env.DB_PORT || 5432,
-  database: process.env.DB_NAME || 'library_db',
+  database: getDatabaseName(),
   username: process.env.DB_USER || 'library_user',
   password: process.env.DB_PASSWORD || 'library_password',
   dialect: 'postgres',
@@ -21,17 +32,10 @@ const sequelize = new Sequelize({
   },
 });
 
-// Import all models
-const User = require('../models/User');
-const Book = require('../models/Book');
-const Borrower = require('../models/Borrower');
-const BorrowingRecord = require('../models/BorrowingRecord');
-
 // Initialize models
 const models = {
-  User: User(sequelize),
   Book: Book(sequelize),
-  Borrower: Borrower(sequelize),
+  User: User(sequelize),
   BorrowingRecord: BorrowingRecord(sequelize),
 };
 
@@ -42,7 +46,20 @@ Object.keys(models).forEach(modelName => {
   }
 });
 
-module.exports = {
-  sequelize,
-  models,
+// Create the database connection
+const connectDB = async () => {
+  try {
+    await sequelize.authenticate();
+    console.log('Database connection has been established successfully.');
+    
+    if (process.env.NODE_ENV !== 'production') {
+      await sequelize.sync({ alter: true });
+      console.log('Database synchronized.');
+    }
+  } catch (error) {
+    console.error('Unable to connect to the database:', error);
+    process.exit(1);
+  }
 };
+
+export { sequelize, models, connectDB };

@@ -1,71 +1,97 @@
-const { DataTypes } = require('sequelize');
-const bcrypt = require('bcryptjs');
+import { DataTypes } from "sequelize";
+import bcrypt from 'bcrypt';
 
-module.exports = (sequelize) => {
-  const User = sequelize.define('User', {
-    id: {
-      type: DataTypes.UUID,
-      defaultValue: DataTypes.UUIDV4,
-      primaryKey: true,
-    },
-    username: {
-      type: DataTypes.STRING,
-      allowNull: false,
-      unique: true,
-      validate: {
-        len: [3, 50],
-        isAlphanumeric: true,
+export default (sequelize) => {
+  const User = sequelize.define(
+    "User",
+    {
+      id: {
+        type: DataTypes.UUID,
+        defaultValue: DataTypes.UUIDV4,
+        primaryKey: true,
+      },
+      name: {
+        type: DataTypes.STRING,
+        allowNull: false,
+        validate: {
+          len: [1, 100],
+        },
+      },
+      email: {
+        type: DataTypes.STRING,
+        allowNull: false,
+        unique: true,
+        validate: {
+          isEmail: true,
+        },
+      },
+      password: {
+        type: DataTypes.STRING,
+        allowNull: true, // Make it optional for existing users
+        validate: {
+          len: [6, 255],
+        },
+      },
+      registeredDate: {
+        type: DataTypes.DATE,
+        allowNull: false,
+        defaultValue: DataTypes.NOW,
+        field: "registered_date", // Map to snake_case column name
+      },
+      isAdmin: {
+        type: DataTypes.BOOLEAN,
+        defaultValue: false,
+        field: "is_admin", // Map to snake_case column name
       },
     },
-    email: {
-      type: DataTypes.STRING,
-      allowNull: false,
-      unique: true,
-      validate: {
-        isEmail: true,
+    {
+      tableName: "users",
+      hooks: {
+        beforeCreate: async (user) => {
+          if (user.password) {
+            user.password = await bcrypt.hash(user.password, 10);
+          }
+        },
+        beforeUpdate: async (user) => {
+          if (user.changed('password') && user.password) {
+            user.password = await bcrypt.hash(user.password, 10);
+          }
+        },
       },
-    },
-    password: {
-      type: DataTypes.STRING,
-      allowNull: false,
-      validate: {
-        len: [6, 100],
+      defaultScope: {
+        attributes: { exclude: ['password'] }
       },
-    },
-    role: {
-      type: DataTypes.ENUM('admin', 'librarian'),
-      defaultValue: 'librarian',
-    },
-    isActive: {
-      type: DataTypes.BOOLEAN,
-      defaultValue: true,
-    },
-  }, {
-    tableName: 'users',
-    hooks: {
-      beforeCreate: async (user) => {
-        if (user.password) {
-          const salt = await bcrypt.genSalt(10);
-          user.password = await bcrypt.hash(user.password, salt);
+      scopes: {
+        withPassword: {
+          attributes: {}
         }
       },
-      beforeUpdate: async (user) => {
-        if (user.changed('password')) {
-          const salt = await bcrypt.genSalt(10);
-          user.password = await bcrypt.hash(user.password, salt);
-        }
-      },
-    },
-  });
+      indexes: [
+        {
+          fields: ["email"],
+          unique: true,
+        },
+        {
+          fields: ["name"],
+        },
+        {
+          fields: ["is_admin"], // Use snake_case for index
+        },
+      ],
+    }
+  );
 
+  // Instance method to validate password
   User.prototype.validatePassword = async function(password) {
+    if (!this.password) return false;
     return await bcrypt.compare(password, this.password);
   };
 
-  User.prototype.toJSON = function() {
-    const values = Object.assign({}, this.get());
-    delete values.password;
-    return values;
+  User.associate = (models) => {
+    User.hasMany(models.BorrowingRecord, {
+      foreignKey: "user_id",
+      as: "borrowings",
+    });
   };
 
   return User;

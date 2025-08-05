@@ -26,26 +26,11 @@ const errorHandler = (err, req, res, next) => {
   if (err.name === 'SequelizeForeignKeyConstraintError') {
     error = {
       statusCode: 400,
-      message: 'Invalid reference to related resource',
+      message: 'Foreign key constraint error',
     };
   }
 
-  // JWT errors
-  if (err.name === 'JsonWebTokenError') {
-    error = {
-      statusCode: 401,
-      message: 'Invalid token',
-    };
-  }
-
-  if (err.name === 'TokenExpiredError') {
-    error = {
-      statusCode: 401,
-      message: 'Token expired',
-    };
-  }
-
-  // Cast error (invalid ObjectId)
+  // Cast error (invalid ID format)
   if (err.name === 'CastError') {
     error = {
       statusCode: 400,
@@ -60,4 +45,4 @@ const errorHandler = (err, req, res, next) => {
   });
 };
 
-module.exports = errorHandler;
+export default errorHandler;

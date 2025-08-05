@@ -4,93 +4,19 @@ import { models, sequelize } from '../config/database.js';
 
 const router = express.Router();
 
-/**
- * @swagger
- * components:
- *   schemas:
- *     BorrowingRecord:
- *       type: object
- *       required:
- *         - borrowerId
- *         - bookId
- *       properties:
- *         id:
- *           type: string
- *           format: uuid
- *         borrowerId:
- *           type: string
- *           format: uuid
- *         bookId:
- *           type: string
- *           format: uuid
- *         borrowDate:
- *           type: string
- *           format: date-time
- *         dueDate:
- *           type: string
- *           format: date-time
- *         returnDate:
- *           type: string
- *           format: date-time
- *         status:
- *           type: string
- *           enum: [borrowed, returned, overdue]
- *         renewalCount:
- *           type: integer
- *         fine:
- *           type: number
- *         notes:
- *           type: string
- */
-
-/**
- * @swagger
- * /borrowing/checkout:
- *   post:
- *     summary: Check out a book
- *     tags: [Borrowing]
- *     security:
- *       - bearerAuth: []
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required:
- *               - borrowerId
- *               - bookId
- *             properties:
- *               borrowerId:
- *                 type: string
- *                 format: uuid
- *               bookId:
- *                 type: string
- *                 format: uuid
- *               dueDate:
- *                 type: string
- *                 format: date-time
- *               notes:
- *                 type: string
- *     responses:
- *       201:
- *         description: Book checked out successfully
- *       400:
- *         description: Cannot checkout book (not available, borrower limit reached, etc.)
- */
 router.post('/checkout', async (req, res, next) => {
   const transaction = await sequelize.transaction();
   
   try {
-    const { borrowerId, bookId, dueDate, notes } = req.body;
+    const { userId, bookId, dueDate, notes } = req.body;
 
-    // Check if borrower exists and is active
-    const borrower = await models.Borrower.findByPk(borrowerId, { transaction });
-    if (!borrower || !borrower.isActive) {
+    // Check if user exists and is active
+    const user = await models.User.findByPk(userId, { transaction });
+    if (!user) {
       await transaction.rollback();
       return res.status(400).json({
         success: false,
-        message: 'Borrower not found or inactive',
+        message: 'User not found',
       });
     }
 
@@ -104,10 +30,10 @@ router.post('/checkout', async (req, res, next) => {
       });
     }
 
-    // Check if borrower already has this book
+    // Check if user already has this book
     const existingBorrow = await models.BorrowingRecord.findOne({
       where: {
-        borrower_id: borrowerId,
+        user_id: userId,
         book_id: bookId,
         status: { [Op.in]: ['borrowed', 'overdue'] },
       },
@@ -118,24 +44,7 @@ router.post('/checkout', async (req, res, next) => {
       await transaction.rollback();
       return res.status(400).json({
         success: false,
-        message: 'Borrower already has this book checked out',
-      });
-    }
-
-    // Check borrower's current book count
-    const currentBorrowCount = await models.BorrowingRecord.count({
-      where: {
-        borrower_id: borrowerId,
-        status: { [Op.in]: ['borrowed', 'overdue'] },
-      },
-      transaction,
-    });
-
-    if (currentBorrowCount >= borrower.maxBooksAllowed) {
-      await transaction.rollback();
-      return res.status(400).json({
-        success: false,
-        message: `Borrower has reached maximum book limit (${borrower.maxBooksAllowed})`,
+        message: 'User already has this book checked out',
       });
     }
 
@@ -144,7 +53,7 @@ router.post('/checkout', async (req, res, next) => {
     const calculatedDueDate = dueDate ? new Date(dueDate) : new Date(borrowDate.getTime() + 14 * 24 * 60 * 60 * 1000); // 14 days from now
     
     const borrowingData = {
-      borrower_id: borrowerId,
+      user_id: userId,
       book_id: bookId,
       borrow_date: borrowDate,
       due_date: calculatedDueDate,
@@ -165,8 +74,8 @@ router.post('/checkout', async (req, res, next) => {
     const completeRecord = await models.BorrowingRecord.findByPk(borrowingRecord.id, {
       include: [
         {
-          model: models.Borrower,
-          as: 'borrower',
+          model: models.User,
+          as: 'user',
           attributes: ['id', 'name', 'email'],
         },
         {
@@ -188,38 +97,7 @@ router.post('/checkout', async (req, res, next) => {
   }
 });
 
-/**
- * @swagger
- * /borrowing/return/{id}:
- *   post:
- *     summary: Return a book
- *     tags: [Borrowing]
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: string
- *           format: uuid
- *         description: Borrowing record ID
- *     requestBody:
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             properties:
- *               notes:
- *                 type: string
- *     responses:
- *       200:
- *         description: Book returned successfully
- *       404:
- *         description: Borrowing record not found
- *       400:
- *         description: Book already returned
- */
+
 router.post('/return/:id', async (req, res, next) => {
   const transaction = await sequelize.transaction();
   
@@ -296,27 +174,7 @@ router.post('/return/:id', async (req, res, next) => {
   }
 });
 
-/**
- * @swagger
- * /borrowing/renew/{id}:
- *   post:
- *     summary: Renew a borrowed book
- *     tags: [Borrowing]
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: string
- *           format: uuid
- *     responses:
- *       200:
- *         description: Book renewed successfully
- *       400:
- *         description: Cannot renew book (max renewals reached, overdue, etc.)
- */
+
 router.post('/renew/:id', async (req, res, next) => {
   try {
     const borrowingRecord = await models.BorrowingRecord.findByPk(req.params.id, {
@@ -382,18 +240,7 @@ router.post('/renew/:id', async (req, res, next) => {
   }
 });
 
-/**
- * @swagger
- * /borrowing/overdue:
- *   get:
- *     summary: Get all overdue books
- *     tags: [Borrowing]
- *     security:
- *       - bearerAuth: []
- *     responses:
- *       200:
- *         description: Overdue books retrieved successfully
- */
+
 router.get('/overdue', async (req, res, next) => {
   try {
     const overdueBooks = await models.BorrowingRecord.findAll({
@@ -440,48 +287,10 @@ router.get('/overdue', async (req, res, next) => {
   }
 });
 
-/**
- * @swagger
- * /borrowing/records:
- *   get:
- *     summary: Get all borrowing records with filtering
- *     tags: [Borrowing]
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - in: query
- *         name: status
- *         schema:
- *           type: string
- *           enum: [borrowed, returned, overdue]
- *       - in: query
- *         name: borrowerId
- *         schema:
- *           type: string
- *           format: uuid
- *       - in: query
- *         name: bookId
- *         schema:
- *           type: string
- *           format: uuid
- *       - in: query
- *         name: page
- *         schema:
- *           type: integer
- *           minimum: 1
- *       - in: query
- *         name: limit
- *         schema:
- *           type: integer
- *           minimum: 1
- *           maximum: 100
- *     responses:
- *       200:
- *         description: Borrowing records retrieved successfully
- */
+
 router.get('/records', async (req, res, next) => {
   try {
-    const { status, borrowerId, bookId, page = 1, limit = 20 } = req.query;
+    const { status, userId, bookId, page = 1, limit = 20 } = req.query;
     
     const offset = (page - 1) * limit;
     
@@ -491,8 +300,8 @@ router.get('/records', async (req, res, next) => {
       whereClause.status = status;
     }
     
-    if (borrowerId) {
-      whereClause.borrowerId = borrowerId;
+    if (userId) {
+      whereClause.user_id = userId;
     }
     
     if (bookId) {
@@ -510,12 +319,12 @@ router.get('/records', async (req, res, next) => {
           attributes: ['id', 'title', 'author', 'isbn'],
         },
         {
-          model: models.Borrower,
-          as: 'borrower',
+          model: models.User,
+          as: 'user',
           attributes: ['id', 'name', 'email'],
         },
       ],
-      order: [['borrowDate', 'DESC']],
+      order: [['borrow_date', 'DESC']],
     });
 
     const totalPages = Math.ceil(count / limit);

@@ -2,8 +2,6 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
-import swaggerUi from 'swagger-ui-express';
-import swaggerJsdoc from 'swagger-jsdoc';
 import dotenv from 'dotenv';
 
 import { sequelize } from './config/database.js';
@@ -12,34 +10,14 @@ import { notFound } from './middleware/notFound.js';
 
 // Import routes
 import bookRoutes from './routes/books.js';
-import borrowerRoutes from './routes/borrowers.js';
+import userRoutes from './routes/users.js';
 import borrowingRoutes from './routes/borrowing.js';
+import authRoutes from './routes/auth.js';
 
 dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-
-// Swagger configuration
-const swaggerOptions = {
-  definition: {
-    openapi: "3.0.0",
-    info: {
-      title: "Library Management System API",
-      version: "1.0.0",
-      description: "A comprehensive library management system API",
-    },
-    servers: [
-      {
-        url: `http://localhost:${PORT}/api/v1`,
-        description: 'Development server',
-      },
-    ],
-  },
-  apis: ['./src/routes/*.js', './src/models/*.js'],
-};
-
-const swaggerSpec = swaggerJsdoc(swaggerOptions);
 
 // Middleware
 app.use(helmet());
@@ -47,9 +25,6 @@ app.use(cors());
 app.use(morgan("combined"));
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true }));
-
-// API Documentation
-app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
 // Health check endpoint
 app.get("/health", (req, res) => {
@@ -62,9 +37,10 @@ app.get("/health", (req, res) => {
 });
 
 // API Routes
-app.use("/api/v1/books", bookRoutes);
-app.use("/api/v1/borrowers", borrowerRoutes);
-app.use("/api/v1/borrowing", borrowingRoutes);
+app.use("/api/auth", authRoutes);
+app.use("/api/books", bookRoutes);
+app.use("/api/users", userRoutes);
+app.use("/api/borrowing", borrowingRoutes);
 
 // Error handling middleware
 app.use(notFound);
@@ -86,7 +62,6 @@ const startServer = async () => {
     app.listen(PORT, () => {
       console.log(`🚀 Server running on port ${PORT}`);
       console.log(`📚 Library Management System API is ready!`);
-      console.log(`📖 API Documentation: http://localhost:${PORT}/api-docs`);
     });
   } catch (error) {
     console.error('❌ Unable to start server:', error);

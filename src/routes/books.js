@@ -1,446 +1,138 @@
-import express from 'express';
-import { Op } from 'sequelize';
-import { models } from '../config/database.js';
+import express from "express";
+import { Op } from "sequelize";
+import { models } from "../config/database.js";
+import { searchLimiter } from "../middleware/rateLimit.js";
 
 const router = express.Router();
+const { Book, User } = models;
 
-/**
- * @swagger
- * components:
- *   schemas:
- *     Book:
- *       type: object
- *       required:
- *         - title
- *         - author
- *         - isbn
- *         - shelfLocation
- *       properties:
- *         id:
- *           type: string
- *           format: uuid
- *         title:
- *           type: string
- *           maxLength: 255
- *         author:
- *           type: string
- *           maxLength: 255
- *         isbn:
- *           type: string
- *           minLength: 10
- *           maxLength: 17
- *         availableQuantity:
- *           type: integer
- *           minimum: 0
- *         totalQuantity:
- *           type: integer
- *           minimum: 1
- *         shelfLocation:
- *           type: string
- *           maxLength: 50
- *         genre:
- *           type: string
- *           maxLength: 100
- *         publicationYear:
- *           type: integer
- *         description:
- *           type: string
- */
-
-/**
- * @swagger
- * /books:
- *   get:
- *     summary: Get all books with pagination and search
- *     tags: [Books]
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - in: query
- *         name: page
- *         schema:
- *           type: integer
- *           minimum: 1
- *         description: Page number
- *       - in: query
- *         name: limit
- *         schema:
- *           type: integer
- *           minimum: 1
- *           maximum: 100
- *         description: Number of items per page
- *       - in: query
- *         name: q
- *         schema:
- *           type: string
- *         description: Search query for title, author, or ISBN
- *       - in: query
- *         name: sortBy
- *         schema:
- *           type: string
- *           enum: [title, author, createdAt, updatedAt]
- *         description: Field to sort by
- *       - in: query
- *         name: order
- *         schema:
- *           type: string
- *           enum: [asc, desc]
- *         description: Sort order
- *     responses:
- *       200:
- *         description: Books retrieved successfully
- */
-router.get('/', async (req, res, next) => {
+// Middleware to check if user is admin
+const isAdmin = async (req, res, next) => {
   try {
-    const { page = 1, limit = 10, q, sortBy = 'title', order = 'asc' } = req.query;
-    
-    const offset = (page - 1) * limit;
-    const orderClause = [[sortBy, order.toUpperCase()]];
-    
-    let whereClause = {};
-    
-    // Search functionality
-    if (q) {
-      whereClause = {
-        [Op.or]: [
-          { title: { [Op.iLike]: `%${q}%` } },
-          { author: { [Op.iLike]: `%${q}%` } },
-          { isbn: { [Op.iLike]: `%${q}%` } },
-          { genre: { [Op.iLike]: `%${q}%` } },
-        ],
-      };
+    const { userId } = req.body; // For now, expecting userId in request body
+    if (!userId) {
+      return res.status(401).json({ error: "User ID required" });
     }
 
-    const { count, rows } = await models.Book.findAndCountAll({
-      where: whereClause,
+    const user = await User.findByPk(userId);
+    if (!user) {
+      return res.status(404).json({ error: "User not found" });
+    }
+
+    if (!user.isAdmin) {
+      return res.status(403).json({ error: "Admin access required" });
+    }
+
+    req.user = user;
+    next();
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+// Get all books or search books (with rate limiting)
+router.get("/", searchLimiter, async (req, res) => {
+  try {
+    const { title, author, isbn, genre, page = 1, limit = 10 } = req.query;
+    const offset = (page - 1) * limit;
+
+    // Build search conditions
+    const where = {};
+    if (title) {
+      where.title = { [Op.iLike]: `%${title}%` };
+    }
+    if (author) {
+      where.author = { [Op.iLike]: `%${author}%` };
+    }
+    if (isbn) {
+      where.isbn = { [Op.iLike]: `%${isbn}%` };
+    }
+    if (genre) {
+      where.genre = { [Op.iLike]: `%${genre}%` };
+    }
+
+    const { count, rows: books } = await Book.findAndCountAll({
+      where,
       limit: parseInt(limit),
       offset: parseInt(offset),
-      order: orderClause,
-    });
-
-    const totalPages = Math.ceil(count / limit);
-
-    res.json({
-      success: true,
-      message: 'Books retrieved successfully',
-      data: {
-        books: rows,
-        pagination: {
-          currentPage: parseInt(page),
-          totalPages,
-          totalItems: count,
-          itemsPerPage: parseInt(limit),
-          hasNext: page < totalPages,
-          hasPrev: page > 1,
-        },
-      },
-    });
-  } catch (error) {
-    next(error);
-  }
-});
-
-/**
- * @swagger
- * /books/search:
- *   get:
- *     summary: Advanced book search
- *     tags: [Books]
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - in: query
- *         name: title
- *         schema:
- *           type: string
- *         description: Search by title
- *       - in: query
- *         name: author
- *         schema:
- *           type: string
- *         description: Search by author
- *       - in: query
- *         name: isbn
- *         schema:
- *           type: string
- *         description: Search by ISBN
- *       - in: query
- *         name: genre
- *         schema:
- *           type: string
- *         description: Search by genre
- *       - in: query
- *         name: available
- *         schema:
- *           type: boolean
- *         description: Filter by availability
- *     responses:
- *       200:
- *         description: Search results retrieved successfully
- */
-router.get('/search', async (req, res, next) => {
-  try {
-    const { title, author, isbn, genre, available } = req.query;
-    
-    let whereClause = {};
-    
-    if (title) {
-      whereClause.title = { [Op.iLike]: `%${title}%` };
-    }
-    
-    if (author) {
-      whereClause.author = { [Op.iLike]: `%${author}%` };
-    }
-    
-    if (isbn) {
-      whereClause.isbn = { [Op.iLike]: `%${isbn}%` };
-    }
-    
-    if (genre) {
-      whereClause.genre = { [Op.iLike]: `%${genre}%` };
-    }
-    
-    if (available !== undefined) {
-      if (available === 'true') {
-        whereClause.availableQuantity = { [Op.gt]: 0 };
-      } else {
-        whereClause.availableQuantity = { [Op.eq]: 0 };
-      }
-    }
-
-    const books = await models.Book.findAll({
-      where: whereClause,
-      order: [['title', 'ASC']],
-      limit: 50, // Limit search results
+      order: [["title", "ASC"]],
     });
 
     res.json({
-      success: true,
-      message: 'Search completed successfully',
-      data: { books },
+      books,
+      totalCount: count,
+      currentPage: parseInt(page),
+      totalPages: Math.ceil(count / limit),
     });
   } catch (error) {
-    next(error);
+    res.status(500).json({ error: error.message });
   }
 });
 
-/**
- * @swagger
- * /books/{id}:
- *   get:
- *     summary: Get book by ID
- *     tags: [Books]
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: string
- *           format: uuid
- *     responses:
- *       200:
- *         description: Book retrieved successfully
- *       404:
- *         description: Book not found
- */
-router.get('/:id', async (req, res, next) => {
+// Get a book by ID (with rate limiting)
+router.get("/:id", searchLimiter, async (req, res) => {
   try {
-    const book = await models.Book.findByPk(req.params.id, {
-      include: [
-        {
-          model: models.BorrowingRecord,
-          as: 'borrowingRecords',
-          where: { status: { [Op.in]: ['borrowed', 'overdue'] } },
-          required: false,
-          include: [
-            {
-              model: models.Borrower,
-              as: 'borrower',
-              attributes: ['id', 'name', 'email'],
-            },
-          ],
-        },
-      ],
-    });
+    const book = await Book.findByPk(req.params.id);
+    if (!book) {
+      return res.status(404).json({ error: "Book not found" });
+    }
+    res.json(book);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Create a new book (Admin only)
+router.post("/", isAdmin, async (req, res) => {
+  try {
+    const { userId, ...bookData } = req.body;
+    const book = await Book.create(bookData);
+    res.status(201).json(book);
+  } catch (error) {
+    if (error.name === "SequelizeValidationError") {
+      return res
+        .status(400)
+        .json({ error: error.errors.map((e) => e.message) });
+    }
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Update a book (Admin only)
+router.put("/:id", isAdmin, async (req, res) => {
+  try {
+    const { userId, ...updateData } = req.body;
+    const book = await Book.findByPk(req.params.id);
 
     if (!book) {
-      return res.status(404).json({
-        success: false,
-        message: 'Book not found',
-      });
-    }
-
-    res.json({
-      success: true,
-      message: 'Book retrieved successfully',
-      data: { book },
-    });
-  } catch (error) {
-    next(error);
-  }
-});
-
-/**
- * @swagger
- * /books:
- *   post:
- *     summary: Add a new book
- *     tags: [Books]
- *     security:
- *       - bearerAuth: []
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             $ref: '#/components/schemas/Book'
- *     responses:
- *       201:
- *         description: Book added successfully
- */
-router.post('/', async (req, res, next) => {
-  try {
-    const bookData = req.body;
-    
-    // Ensure available quantity doesn't exceed total quantity
-    if (bookData.availableQuantity > bookData.totalQuantity) {
-      return res.status(400).json({
-        success: false,
-        message: 'Available quantity cannot exceed total quantity',
-      });
-    }
-
-    const book = await models.Book.create(bookData);
-
-    res.status(201).json({
-      success: true,
-      message: 'Book added successfully',
-      data: { book },
-    });
-  } catch (error) {
-    next(error);
-  }
-});
-
-/**
- * @swagger
- * /books/{id}:
- *   put:
- *     summary: Update book details
- *     tags: [Books]
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: string
- *           format: uuid
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             $ref: '#/components/schemas/Book'
- *     responses:
- *       200:
- *         description: Book updated successfully
- *       404:
- *         description: Book not found
- */
-router.put('/:id', async (req, res, next) => {
-  try {
-    const book = await models.Book.findByPk(req.params.id);
-
-    if (!book) {
-      return res.status(404).json({
-        success: false,
-        message: 'Book not found',
-      });
-    }
-
-    const updateData = req.body;
-    
-    // Ensure available quantity doesn't exceed total quantity
-    if (updateData.availableQuantity > updateData.totalQuantity) {
-      return res.status(400).json({
-        success: false,
-        message: 'Available quantity cannot exceed total quantity',
-      });
+      return res.status(404).json({ error: "Book not found" });
     }
 
     await book.update(updateData);
-
-    res.json({
-      success: true,
-      message: 'Book updated successfully',
-      data: { book },
-    });
+    res.json(book);
   } catch (error) {
-    next(error);
+    if (error.name === "SequelizeValidationError") {
+      return res
+        .status(400)
+        .json({ error: error.errors.map((e) => e.message) });
+    }
+    res.status(500).json({ error: error.message });
   }
 });
 
-/**
- * @swagger
- * /books/{id}:
- *   delete:
- *     summary: Delete a book
- *     tags: [Books]
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: string
- *           format: uuid
- *     responses:
- *       200:
- *         description: Book deleted successfully
- *       404:
- *         description: Book not found
- *       400:
- *         description: Cannot delete book with active borrowing records
- */
-router.delete('/:id', async (req, res, next) => {
+// Delete a book (Admin only)
+router.delete("/:id", isAdmin, async (req, res) => {
   try {
-    const book = await models.Book.findByPk(req.params.id);
+    const book = await Book.findByPk(req.params.id);
 
     if (!book) {
-      return res.status(404).json({
-        success: false,
-        message: 'Book not found',
-      });
-    }
-
-    // Check if book has active borrowing records
-    const activeBorrowings = await models.BorrowingRecord.count({
-      where: {
-        bookId: req.params.id,
-        status: { [Op.in]: ['borrowed', 'overdue'] },
-      },
-    });
-
-    if (activeBorrowings > 0) {
-      return res.status(400).json({
-        success: false,
-        message: 'Cannot delete book with active borrowing records',
-      });
+      return res.status(404).json({ error: "Book not found" });
     }
 
     await book.destroy();
-
-    res.json({
-      success: true,
-      message: 'Book deleted successfully',
-    });
+    res.json({ message: "Book deleted successfully" });
   } catch (error) {
-    next(error);
+    res.status(500).json({ error: error.message });
   }
 });
 
