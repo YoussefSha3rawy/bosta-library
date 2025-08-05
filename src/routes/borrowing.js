@@ -1,8 +1,6 @@
-const express = require('express');
-const { Op } = require('sequelize');
-const { models, sequelize } = require('../config/database');
-const { authenticate } = require('../middleware/auth');
-const { validateBorrowing, validateId, handleValidationErrors } = require('../middleware/validation');
+import express from 'express';
+import { Op } from 'sequelize';
+import { models, sequelize } from '../config/database.js';
 
 const router = express.Router();
 
@@ -80,7 +78,7 @@ const router = express.Router();
  *       400:
  *         description: Cannot checkout book (not available, borrower limit reached, etc.)
  */
-router.post('/checkout', authenticate, validateBorrowing, handleValidationErrors, async (req, res, next) => {
+router.post('/checkout', async (req, res, next) => {
   const transaction = await sequelize.transaction();
   
   try {
@@ -222,7 +220,7 @@ router.post('/checkout', authenticate, validateBorrowing, handleValidationErrors
  *       400:
  *         description: Book already returned
  */
-router.post('/return/:id', authenticate, validateId, handleValidationErrors, async (req, res, next) => {
+router.post('/return/:id', async (req, res, next) => {
   const transaction = await sequelize.transaction();
   
   try {
@@ -319,7 +317,7 @@ router.post('/return/:id', authenticate, validateId, handleValidationErrors, asy
  *       400:
  *         description: Cannot renew book (max renewals reached, overdue, etc.)
  */
-router.post('/renew/:id', authenticate, validateId, handleValidationErrors, async (req, res, next) => {
+router.post('/renew/:id', async (req, res, next) => {
   try {
     const borrowingRecord = await models.BorrowingRecord.findByPk(req.params.id, {
       include: [
@@ -396,7 +394,7 @@ router.post('/renew/:id', authenticate, validateId, handleValidationErrors, asyn
  *       200:
  *         description: Overdue books retrieved successfully
  */
-router.get('/overdue', authenticate, async (req, res, next) => {
+router.get('/overdue', async (req, res, next) => {
   try {
     const overdueBooks = await models.BorrowingRecord.findAll({
       where: {
@@ -481,7 +479,7 @@ router.get('/overdue', authenticate, async (req, res, next) => {
  *       200:
  *         description: Borrowing records retrieved successfully
  */
-router.get('/records', authenticate, async (req, res, next) => {
+router.get('/records', async (req, res, next) => {
   try {
     const { status, borrowerId, bookId, page = 1, limit = 20 } = req.query;
     
@@ -542,4 +540,4 @@ router.get('/records', authenticate, async (req, res, next) => {
   }
 });
 
-module.exports = router;
+export default router;

@@ -1,6 +1,7 @@
 {
   "name": "bosta-library-management",
   "version": "1.0.0",
+  "type": "module",
   "description": "A comprehensive library management system with Node.js, PostgreSQL, Redis, and Docker",
   "main": "src/app.js",
   "scripts": {

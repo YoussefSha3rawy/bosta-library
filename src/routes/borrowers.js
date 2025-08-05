@@ -1,8 +1,6 @@
-const express = require('express');
-const { Op } = require('sequelize');
-const { models } = require('../config/database');
-const { authenticate } = require('../middleware/auth');
-const { validateBorrower, validateId, validateSearch, handleValidationErrors } = require('../middleware/validation');
+import express from 'express';
+import { Op } from 'sequelize';
+import { models } from '../config/database.js';
 
 const router = express.Router();
 
@@ -49,8 +47,6 @@ const router = express.Router();
  *   get:
  *     summary: Get all borrowers with pagination
  *     tags: [Borrowers]
- *     security:
- *       - bearerAuth: []
  *     parameters:
  *       - in: query
  *         name: page
@@ -65,43 +61,17 @@ const router = express.Router();
  *           minimum: 1
  *           maximum: 100
  *         description: Number of items per page
- *       - in: query
- *         name: q
- *         schema:
- *           type: string
- *         description: Search query for name or email
- *       - in: query
- *         name: active
- *         schema:
- *           type: boolean
- *         description: Filter by active status
  *     responses:
  *       200:
  *         description: Borrowers retrieved successfully
  */
-router.get('/', authenticate, validateSearch, handleValidationErrors, async (req, res, next) => {
+router.get('/', async (req, res, next) => {
   try {
-    const { page = 1, limit = 10, q, active } = req.query;
+    const { page = 1, limit = 10 } = req.query;
     
     const offset = (page - 1) * limit;
-    
-    let whereClause = {};
-    
-    // Search functionality
-    if (q) {
-      whereClause[Op.or] = [
-        { name: { [Op.iLike]: `%${q}%` } },
-        { email: { [Op.iLike]: `%${q}%` } },
-      ];
-    }
-    
-    // Filter by active status
-    if (active !== undefined) {
-      whereClause.isActive = active === 'true';
-    }
 
     const { count, rows } = await models.Borrower.findAndCountAll({
-      where: whereClause,
       limit: parseInt(limit),
       offset: parseInt(offset),
       order: [['name', 'ASC']],
@@ -150,8 +120,6 @@ router.get('/', authenticate, validateSearch, handleValidationErrors, async (req
  *   get:
  *     summary: Get borrower by ID
  *     tags: [Borrowers]
- *     security:
- *       - bearerAuth: []
  *     parameters:
  *       - in: path
  *         name: id
@@ -165,7 +133,7 @@ router.get('/', authenticate, validateSearch, handleValidationErrors, async (req
  *       404:
  *         description: Borrower not found
  */
-router.get('/:id', authenticate, validateId, handleValidationErrors, async (req, res, next) => {
+router.get('/:id', async (req, res, next) => {
   try {
     const borrower = await models.Borrower.findByPk(req.params.id, {
       include: [
@@ -207,8 +175,6 @@ router.get('/:id', authenticate, validateId, handleValidationErrors, async (req,
  *   post:
  *     summary: Register a new borrower
  *     tags: [Borrowers]
- *     security:
- *       - bearerAuth: []
  *     requestBody:
  *       required: true
  *       content:
@@ -219,7 +185,7 @@ router.get('/:id', authenticate, validateId, handleValidationErrors, async (req,
  *       201:
  *         description: Borrower registered successfully
  */
-router.post('/', authenticate, validateBorrower, handleValidationErrors, async (req, res, next) => {
+router.post('/', async (req, res, next) => {
   try {
     const borrowerData = req.body;
     
@@ -251,8 +217,6 @@ router.post('/', authenticate, validateBorrower, handleValidationErrors, async (
  *   put:
  *     summary: Update borrower details
  *     tags: [Borrowers]
- *     security:
- *       - bearerAuth: []
  *     parameters:
  *       - in: path
  *         name: id
@@ -272,7 +236,7 @@ router.post('/', authenticate, validateBorrower, handleValidationErrors, async (
  *       404:
  *         description: Borrower not found
  */
-router.put('/:id', authenticate, validateId, validateBorrower, handleValidationErrors, async (req, res, next) => {
+router.put('/:id', async (req, res, next) => {
   try {
     const borrower = await models.Borrower.findByPk(req.params.id);
 
@@ -301,8 +265,6 @@ router.put('/:id', authenticate, validateId, validateBorrower, handleValidationE
  *   delete:
  *     summary: Delete a borrower
  *     tags: [Borrowers]
- *     security:
- *       - bearerAuth: []
  *     parameters:
  *       - in: path
  *         name: id
@@ -318,7 +280,7 @@ router.put('/:id', authenticate, validateId, validateBorrower, handleValidationE
  *       400:
  *         description: Cannot delete borrower with active borrowing records
  */
-router.delete('/:id', authenticate, validateId, handleValidationErrors, async (req, res, next) => {
+router.delete('/:id', async (req, res, next) => {
   try {
     const borrower = await models.Borrower.findByPk(req.params.id);
 
@@ -332,7 +294,7 @@ router.delete('/:id', authenticate, validateId, handleValidationErrors, async (r
     // Check if borrower has active borrowing records
     const activeBorrowings = await models.BorrowingRecord.count({
       where: {
-        borrowerId: req.params.id,
+        borrower_id: req.params.id,
         status: { [Op.in]: ['borrowed', 'overdue'] },
       },
     });
@@ -361,8 +323,6 @@ router.delete('/:id', authenticate, validateId, handleValidationErrors, async (r
  *   get:
  *     summary: Get books currently borrowed by a borrower
  *     tags: [Borrowers]
- *     security:
- *       - bearerAuth: []
  *     parameters:
  *       - in: path
  *         name: id
@@ -376,7 +336,7 @@ router.delete('/:id', authenticate, validateId, handleValidationErrors, async (r
  *       404:
  *         description: Borrower not found
  */
-router.get('/:id/books', authenticate, validateId, handleValidationErrors, async (req, res, next) => {
+router.get('/:id/books', async (req, res, next) => {
   try {
     const borrower = await models.Borrower.findByPk(req.params.id);
 
@@ -389,7 +349,7 @@ router.get('/:id/books', authenticate, validateId, handleValidationErrors, async
 
     const borrowedBooks = await models.BorrowingRecord.findAll({
       where: {
-        borrowerId: req.params.id,
+        borrower_id: req.params.id,
         status: { [Op.in]: ['borrowed', 'overdue'] },
       },
       include: [
@@ -398,7 +358,7 @@ router.get('/:id/books', authenticate, validateId, handleValidationErrors, async
           as: 'book',
         },
       ],
-      order: [['borrowDate', 'DESC']],
+      order: [['borrow_date', 'DESC']],
     });
 
     res.json({
@@ -419,4 +379,4 @@ router.get('/:id/books', authenticate, validateId, handleValidationErrors, async
   }
 });
 
-module.exports = router;
+export default router;

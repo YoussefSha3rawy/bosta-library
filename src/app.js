@@ -1,22 +1,21 @@
-const express = require('express');
-const cors = require('cors');
-const helmet = require('helmet');
-const morgan = require('morgan');
-const swaggerUi = require('swagger-ui-express');
-const swaggerJsdoc = require('swagger-jsdoc');
-require('dotenv').config();
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import morgan from 'morgan';
+import swaggerUi from 'swagger-ui-express';
+import swaggerJsdoc from 'swagger-jsdoc';
+import dotenv from 'dotenv';
 
-const { sequelize } = require('./config/database');
-const redisClient = require('./config/redis');
-const errorHandler = require('./middleware/errorHandler');
-const { notFound } = require('./middleware/notFound');
+import { sequelize } from './config/database.js';
+import errorHandler from './middleware/errorHandler.js';
+import { notFound } from './middleware/notFound.js';
 
 // Import routes
-const authRoutes = require('./routes/auth');
-const simpleAuthRoutes = require('./routes/simple-auth');
-const bookRoutes = require('./routes/books');
-const borrowerRoutes = require('./routes/borrowers');
-const borrowingRoutes = require('./routes/borrowing');
+import bookRoutes from './routes/books.js';
+import borrowerRoutes from './routes/borrowers.js';
+import borrowingRoutes from './routes/borrowing.js';
+
+dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -24,11 +23,11 @@ const PORT = process.env.PORT || 3000;
 // Swagger configuration
 const swaggerOptions = {
   definition: {
-    openapi: '3.0.0',
+    openapi: "3.0.0",
     info: {
-      title: 'Library Management System API',
-      version: '1.0.0',
-      description: 'A comprehensive library management system API',
+      title: "Library Management System API",
+      version: "1.0.0",
+      description: "A comprehensive library management system API",
     },
     servers: [
       {
@@ -36,15 +35,6 @@ const swaggerOptions = {
         description: 'Development server',
       },
     ],
-    components: {
-      securitySchemes: {
-        bearerAuth: {
-          type: 'http',
-          scheme: 'bearer',
-          bearerFormat: 'JWT',
-        },
-      },
-    },
   },
   apis: ['./src/routes/*.js', './src/models/*.js'],
 };
@@ -54,29 +44,27 @@ const swaggerSpec = swaggerJsdoc(swaggerOptions);
 // Middleware
 app.use(helmet());
 app.use(cors());
-app.use(morgan('combined'));
-app.use(express.json({ limit: '10mb' }));
+app.use(morgan("combined"));
+app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true }));
 
 // API Documentation
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
 // Health check endpoint
-app.get('/health', (req, res) => {
+app.get("/health", (req, res) => {
   res.status(200).json({
-    status: 'OK',
+    status: "OK",
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
-    environment: process.env.NODE_ENV || 'development',
+    environment: process.env.NODE_ENV || "development",
   });
 });
 
 // API Routes
-app.use('/api/v1/auth', authRoutes);
-app.use('/api/v1/test-auth', simpleAuthRoutes);
-app.use('/api/v1/books', bookRoutes);
-app.use('/api/v1/borrowers', borrowerRoutes);
-app.use('/api/v1/borrowing', borrowingRoutes);
+app.use("/api/v1/books", bookRoutes);
+app.use("/api/v1/borrowers", borrowerRoutes);
+app.use("/api/v1/borrowing", borrowingRoutes);
 
 // Error handling middleware
 app.use(notFound);
@@ -88,10 +76,6 @@ const startServer = async () => {
     // Test database connection
     await sequelize.authenticate();
     console.log('✅ Database connection established successfully.');
-
-    // Test Redis connection
-    await redisClient.ping();
-    console.log('✅ Redis connection established successfully.');
 
     // Sync database models
     if (process.env.NODE_ENV !== 'production') {
@@ -111,22 +95,21 @@ const startServer = async () => {
 };
 
 // Graceful shutdown
-process.on('SIGTERM', async () => {
-  console.log('🔄 Shutting down gracefully...');
+process.on("SIGTERM", async () => {
+  console.log("🔄 Shutting down gracefully...");
   await sequelize.close();
-  await redisClient.quit();
   process.exit(0);
 });
 
-process.on('SIGINT', async () => {
-  console.log('🔄 Shutting down gracefully...');
+process.on("SIGINT", async () => {
+  console.log("🔄 Shutting down gracefully...");
   await sequelize.close();
-  await redisClient.quit();
   process.exit(0);
 });
 
-if (require.main === module) {
+// Check if this module is being run directly
+if (import.meta.url === `file://${process.argv[1]}`) {
   startServer();
 }
 
-module.exports = app;
+export default app;

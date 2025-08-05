@@ -1,9 +1,6 @@
-const express = require('express');
-const { Op } = require('sequelize');
-const { models } = require('../config/database');
-const { authenticate } = require('../middleware/auth');
-const { searchLimiter } = require('../middleware/rateLimit');
-const { validateBook, validateId, validateSearch, handleValidationErrors } = require('../middleware/validation');
+import express from 'express';
+import { Op } from 'sequelize';
+import { models } from '../config/database.js';
 
 const router = express.Router();
 
@@ -93,7 +90,7 @@ const router = express.Router();
  *       200:
  *         description: Books retrieved successfully
  */
-router.get('/', authenticate, validateSearch, handleValidationErrors, async (req, res, next) => {
+router.get('/', async (req, res, next) => {
   try {
     const { page = 1, limit = 10, q, sortBy = 'title', order = 'asc' } = req.query;
     
@@ -181,7 +178,7 @@ router.get('/', authenticate, validateSearch, handleValidationErrors, async (req
  *       200:
  *         description: Search results retrieved successfully
  */
-router.get('/search', authenticate, searchLimiter, async (req, res, next) => {
+router.get('/search', async (req, res, next) => {
   try {
     const { title, author, isbn, genre, available } = req.query;
     
@@ -248,7 +245,7 @@ router.get('/search', authenticate, searchLimiter, async (req, res, next) => {
  *       404:
  *         description: Book not found
  */
-router.get('/:id', authenticate, validateId, handleValidationErrors, async (req, res, next) => {
+router.get('/:id', async (req, res, next) => {
   try {
     const book = await models.Book.findByPk(req.params.id, {
       include: [
@@ -303,7 +300,7 @@ router.get('/:id', authenticate, validateId, handleValidationErrors, async (req,
  *       201:
  *         description: Book added successfully
  */
-router.post('/', authenticate, validateBook, handleValidationErrors, async (req, res, next) => {
+router.post('/', async (req, res, next) => {
   try {
     const bookData = req.body;
     
@@ -354,7 +351,7 @@ router.post('/', authenticate, validateBook, handleValidationErrors, async (req,
  *       404:
  *         description: Book not found
  */
-router.put('/:id', authenticate, validateId, validateBook, handleValidationErrors, async (req, res, next) => {
+router.put('/:id', async (req, res, next) => {
   try {
     const book = await models.Book.findByPk(req.params.id);
 
@@ -410,7 +407,7 @@ router.put('/:id', authenticate, validateId, validateBook, handleValidationError
  *       400:
  *         description: Cannot delete book with active borrowing records
  */
-router.delete('/:id', authenticate, validateId, handleValidationErrors, async (req, res, next) => {
+router.delete('/:id', async (req, res, next) => {
   try {
     const book = await models.Book.findByPk(req.params.id);
 
@@ -447,4 +444,4 @@ router.delete('/:id', authenticate, validateId, handleValidationErrors, async (r
   }
 });
 
-module.exports = router;
+export default router;
